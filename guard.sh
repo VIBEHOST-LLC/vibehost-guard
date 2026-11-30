@@ -2,7 +2,7 @@
 # Torrent guard. Usage: guard.sh <code> | apply | tick | scan | vpn
 set -u
 
-VERSION=11
+VERSION=12
 API="${VH_GUARD_API:-https://api.vibehost.net/api/v1/guard}"
 LIB=/usr/local/lib/vibehost-guard
 CONF_DIR=/etc/vibehost-guard
@@ -345,9 +345,9 @@ function record(proto, name, tag, src,   k, n, i, ids) {
     if (!(k in key)) return
     n = split(key[k], ids, " ")
     for (i = 1; i <= n; i++) {
-        if (ids[i] in owner) continue
+        # A destination two users reached in the same stretch of the log names neither of them.
+        if (ids[i] in owner) { if (owner[ids[i]] != name) amb[ids[i]] = 1; continue }
         owner[ids[i]] = name
-        count[name]++
         kind[name] = mode
     }
 }
@@ -362,6 +362,8 @@ BEGIN {
     }
     while ((getline l < flows) > 0) {
         if (split(l, f, " ") < 6 || f[6] + 0 <= since + 0) continue
+        # Blocked for the local port a torrent socket had: on a proxy that port soon belongs to another user.
+        if (f[7] == "udp_port") continue
         id++
         key[f[1] " " f[4] " " f[5]] = key[f[1] " " f[4] " " f[5]] " " id
         key[f[1] " " f[2] " " f[3]] = key[f[1] " " f[2] " " f[3]] " " id
@@ -411,7 +413,9 @@ mode == "sing" {
 }
 END {
     for (id = 1; id <= nflows; id++) {
-        if ((id in owner) || !(id in fwd)) continue
+        if (id in amb) continue
+        if (id in owner) { count[owner[id]]++; continue }
+        if (!(id in fwd)) continue
         nm = fwd[id]; count[nm]++; kind[nm] = "fwd"
     }
     for (s in nip) if (nip[s] >= 2) shared[s] = now

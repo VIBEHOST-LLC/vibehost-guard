@@ -27,6 +27,12 @@
 
 #define PEER_TTL_MS (30u * 60u * 1000u)
 #define SOURCE_TTL_MS (15u * 60u * 1000u)
+/*
+ * A local UDP port stays marked this long after its last strong hit. A client's DHT socket renews it every
+ * few seconds; a proxy (Xray, sing-box) sends every user's UDP from the server's own address, and once a
+ * torrent user's socket closes the kernel hands the port to the next socket, somebody else's DNS or game.
+ */
+#define UDP_PORT_TTL_MS (60u * 1000u)
 #define PEER_SLOTS 8192u
 #define SOURCE_SLOTS 2048u
 #define PORT_SLOTS 256u
@@ -420,7 +426,7 @@ static void remember_strong(vh_engine *e, const flow *f, int ours_is_src, uint64
     /* The server itself is never tainted whole, only the UDP socket that said it is a client. */
     if (f->hook != VH_HOOK_FORWARD && t->proto == IPPROTO_UDP && our_port >= FIRST_CLIENT_PORT) {
         memory_key(key, t->family, NULL, our_port);
-        memory_put(&e->udp_ports, key, now_ms + SOURCE_TTL_MS);
+        memory_put(&e->udp_ports, key, now_ms + UDP_PORT_TTL_MS);
     }
 }
 
@@ -480,7 +486,18 @@ void vh_engine_packet(vh_engine *e, const uint8_t *packet, size_t len, char hook
     int ours_is_src = src_is_ours(t, f->hook);
     uint16_t peer_port = ours_is_src ? t->dport : t->sport;
 
-    if (created) {
+    /* The protocol's own bytes come first: they renew what is remembered, and name the real reason. */
+    if (vh_strong_signature(t->proto, in.payload, in.payload_len)) {
+        count_port(e->stats.strong_ports, peer_port);
+        remember_strong(e, f, ours_is_src, now_ms);
+        block(e, f, VH_STRONG);
+        return;
+    }
+    /*
+     * A service port (DNS, HTTPS and QUIC, NTP) is never a torrent peer, whatever socket it came from: on a
+     * proxy server the local port a torrent user had is soon somebody else's.
+     */
+    if (created && peer_port >= FIRST_CLIENT_PORT) {
         if (peer_known(e, f, ours_is_src, now_ms)) {
             block(e, f, VH_PEER);
             return;
@@ -489,13 +506,6 @@ void vh_engine_packet(vh_engine *e, const uint8_t *packet, size_t len, char hook
             block(e, f, VH_UDP_PORT);
             return;
         }
-    }
-
-    if (vh_strong_signature(t->proto, in.payload, in.payload_len)) {
-        count_port(e->stats.strong_ports, peer_port);
-        remember_strong(e, f, ours_is_src, now_ms);
-        block(e, f, VH_STRONG);
-        return;
     }
     if (exempt_payload(t, in.payload, in.payload_len)) {
         e->stats.exempt++;

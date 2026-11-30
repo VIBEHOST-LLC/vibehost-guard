@@ -10,9 +10,13 @@ It stores no payload and sends none anywhere. What leaves the server is counts a
 
 | Tier | What | Action |
 |---|---|---|
-| Strong | The protocol's own bytes in their place: handshake, DHT, tracker request, UDP tracker, LSD, handshake in uTP | Blocks; the peer is remembered for 30 min, a VPN user (forwarded traffic) for 15, a local UDP client port for 15 |
+| Strong | The protocol's own bytes in their place: handshake, DHT, tracker request, UDP tracker, LSD, handshake in uTP | Blocks; the peer is remembered for 30 min, a VPN user (forwarded traffic) for 15, a local UDP client port for 1 after its last strong hit |
 | Weak | The library says BitTorrent, nothing confirms it | Blocks only if this peer, or this VPN user, had a strong hit; otherwise only counted. The server's own address never confirms it: every local proxy user shares it, and obfuscated traffic (Telegram, WhatsApp) sometimes looks like BitTorrent to the library |
 | Ignored | Guessed from a port or an address | Never blocks |
+
+What is remembered never blocks a connection to a service port (below 1024: DNS, HTTPS and QUIC, NTP). A proxy
+sends every user's UDP from the server's own address, and the kernel soon hands a torrent user's local port to
+somebody else's socket; so a local UDP port is held only while it keeps making strong hits, a minute after the last.
 
 TLS, QUIC and DNS are never judged.
 
@@ -34,9 +38,10 @@ file carries `scanFailed`, `scanEvents`, `scanActive` and `scanPorts`: counts an
 ## VPN users
 
 With `--flows <file>` it keeps the connections it judged BitTorrent in the last 10 minutes, one per line:
-`<tcp|udp> <src> <sport> <dst> <dport> <unix>`, mode 0600. It reads nothing else. `guard.sh vpn` (root) matches
+`<tcp|udp> <src> <sport> <dst> <dport> <unix> <reason>`, mode 0600. It reads nothing else. `guard.sh vpn` (root) matches
 them to the access log of Xray or sing-box that the proxy holds open, or to the user's address inside a
-WireGuard/OpenVPN tunnel, and reports the VPN user's name to VibeHost: the server's owner disables that user
+WireGuard/OpenVPN tunnel, and reports the VPN user's name to VibeHost (never for a connection blocked only for
+its local port, nor for a destination two users of the log reached): the server's owner disables that user
 instead of losing the server. When the owner asks, the user's addresses are dropped for 24 hours: only the
 ones connected to the core itself, never one two users came from (a bridge, HAProxy), nor one the log has
 but the core does not (PROXY protocol). The report says which way each user comes and how many addresses
@@ -50,7 +55,8 @@ docker buildx build --platform linux/arm64 --target out -o out/arm64 .
 ```
 
 `out/<arch>/vh-dpid.gz` is what servers download; its SHA-256 goes into `guard.sh`. The build runs
-`scan_test.c`, the scan watch on made-up traffic, and fails if it does.
+`scan_test.c`, the scan watch on made-up traffic, and `engine_test.c`, the decision on made-up packets, and
+fails if either does.
 
 ## Tests
 

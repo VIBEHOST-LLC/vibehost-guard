@@ -10,7 +10,7 @@
  * port the server itself scanned (never a web, DNS or time port), <until> in Unix seconds.
  *
  * With --flows it keeps <file> (0600) listing the connections judged BitTorrent in the last 10 minutes,
- * "<tcp|udp> <src> <sport> <dst> <dport> <unix>", for guard.sh to tell which VPN user made them.
+ * "<tcp|udp> <src> <sport> <dst> <dport> <unix> <reason>", for guard.sh to tell which VPN user made them.
  *
  * Exit codes: 3 - this kernel cannot do it (no nfnetlink_log, no ctnetlink, not allowed).
  *
@@ -61,6 +61,7 @@ static struct {
     vh_tuple t;
     uint64_t at_ms;
     long long wall;
+    vh_reason reason;
 } flows[FLOWS_KEPT];
 static size_t flows_next;
 static int flows_changed;
@@ -139,7 +140,7 @@ static int mark_flow(const vh_tuple *t) {
     return 0;
 }
 
-static void remember_flow(const vh_tuple *t) {
+static void remember_flow(const vh_tuple *t, vh_reason reason) {
     /* A verdict the kernel could not carry out yet is asked again on the next packet. */
     for (size_t k = 1; k <= 32; k++) {
         size_t i = (flows_next + FLOWS_KEPT - k) % FLOWS_KEPT;
@@ -148,14 +149,14 @@ static void remember_flow(const vh_tuple *t) {
     flows[flows_next].t = *t;
     flows[flows_next].at_ms = verdict_now ? verdict_now : 1;
     flows[flows_next].wall = (long long) time(NULL);
+    flows[flows_next].reason = reason;
     flows_next = (flows_next + 1) % FLOWS_KEPT;
     flows_changed = 1;
 }
 
 static int on_verdict(const vh_tuple *t, vh_reason reason, void *user) {
-    (void) reason;
     (void) user;
-    if (flows_path) remember_flow(t);
+    if (flows_path) remember_flow(t, reason);
     return enforce ? mark_flow(t) : 1;
 }
 
@@ -174,8 +175,8 @@ static void write_flows(uint64_t now) {
         const vh_tuple *t = &flows[i].t;
         char src[INET6_ADDRSTRLEN], dst[INET6_ADDRSTRLEN];
         if (!inet_ntop(t->family, t->src, src, sizeof src) || !inet_ntop(t->family, t->dst, dst, sizeof dst)) continue;
-        fprintf(f, "%s %s %u %s %u %lld\n", t->proto == IPPROTO_UDP ? "udp" : "tcp", src, t->sport, dst, t->dport,
-                flows[i].wall);
+        fprintf(f, "%s %s %u %s %u %lld %s\n", t->proto == IPPROTO_UDP ? "udp" : "tcp", src, t->sport, dst, t->dport,
+                flows[i].wall, vh_reason_name(flows[i].reason));
     }
     fclose(f);
     if (rename(tmp, flows_path) == 0) flows_changed = 0;
