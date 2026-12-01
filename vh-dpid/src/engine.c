@@ -51,6 +51,7 @@ typedef struct flow {
     char hook;
     uint8_t pending;                    /* blocked, but not carried out yet */
     uint8_t reason;
+    uint8_t inbound;                    /* the far side opened it */
 } flow;
 
 typedef struct {
@@ -485,9 +486,18 @@ void vh_engine_packet(vh_engine *e, const uint8_t *packet, size_t len, char hook
     const vh_tuple *t = &f->tuple;
     int ours_is_src = src_is_ours(t, f->hook);
     uint16_t peer_port = ours_is_src ? t->dport : t->sport;
+    if (created) f->inbound = !ours_is_src;
 
     /* The protocol's own bytes come first: they renew what is remembered, and name the real reason. */
     if (vh_strong_signature(t->proto, in.payload, in.payload_len)) {
+        /*
+         * Opened from outside: DHT crawlers and the old peers of whoever had this address before ping it
+         * all day. Cut, but it says nothing about us and marks nothing: a client here talks first.
+         */
+        if (f->inbound) {
+            block(e, f, VH_INBOUND);
+            return;
+        }
         count_port(e->stats.strong_ports, peer_port);
         remember_strong(e, f, ours_is_src, now_ms);
         block(e, f, VH_STRONG);
@@ -605,6 +615,7 @@ const char *vh_reason_name(vh_reason r) {
         case VH_PEER: return "peer";
         case VH_UDP_PORT: return "udp_port";
         case VH_TAINTED: return "tainted";
+        case VH_INBOUND: return "inbound";
         default: return "unknown";
     }
 }

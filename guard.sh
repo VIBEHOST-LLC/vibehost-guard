@@ -16,6 +16,7 @@ DPI_PID="$DPI_RUN/pid"
 SCAN_LIST="$DPI_RUN/scan"
 SCAN_MODE_FILE="$CONF_DIR/scan.mode"
 SCAN_CHAIN=VH_GUARD_SCAN
+IN_CHAIN=VH_GUARD_IN
 SCAN_VITAL=' 53 80 123 443 853 '
 DPI_FLOWS="$DPI_RUN/flows"
 VPN_DIR=/run/vibehost-guard
@@ -28,8 +29,8 @@ VPN_SHARED="$CONF_DIR/vpn.shared"
 DPI_BIT=0x100000
 DPI_PACKETS=12
 DPI_BYTES=512
-DPI_SHA_AMD64=c20901dc83257b7399aff05b2b8440326e6248ec9376ed842d731dace3238364
-DPI_SHA_ARM64=30e9330a5e79a80c2551047f7cad315364f3f32fdffeb185979e79193c1e485e
+DPI_SHA_AMD64=506ea4484834e664a04a079b7673bd1406e0162727b7332e666ebfbc19a02897
+DPI_SHA_ARM64=d428251d11a414873f2393ec46e15d0f3f65030e5e4c2f941eb53d6264629e30
 
 SIGNATURES='bt-handshake|BitTorrent protocol
 dht-query|d1:ad2:id20:
@@ -87,19 +88,29 @@ apply_dpi_rules() {
     return 0
 }
 
+string_rules() {
+    signatures "$t" | while IFS='|' read -r name pattern; do
+        [ -n "$name" ] || continue
+        $t -w -A $1 -m string --algo bm --string "$pattern" -m comment --comment "$2:$name" -j DROP || exit 1
+    done || return 1
+    $t -w -A $1 -p udp -m string --algo bm --hex-string "$UDP_TRACKER_HEX" -m comment --comment "$2:udp-tracker" -j DROP
+}
+
 apply_table() {
     t=$1
     $t -w -N $CHAIN 2>/dev/null || $t -w -F $CHAIN || return 1
     $t -w -N $SCAN_CHAIN 2>/dev/null || $t -w -F $SCAN_CHAIN || return 1
+    $t -w -N $IN_CHAIN 2>/dev/null || $t -w -F $IN_CHAIN || return 1
     $t -w -A $CHAIN -m comment --comment vhscan -j $SCAN_CHAIN || return 1
     scan_fill "$t"
     apply_dpi_rules "$t" || return 1
     $t -w -A $CHAIN -m connbytes --connbytes 4097: --connbytes-dir both --connbytes-mode bytes -j RETURN || return 1
-    signatures "$t" | while IFS='|' read -r name pattern; do
-        [ -n "$name" ] || continue
-        $t -w -A $CHAIN -m string --algo bm --string "$pattern" -m comment --comment "vh:$name" -j DROP || exit 1
-    done || return 1
-    $t -w -A $CHAIN -p udp -m string --algo bm --hex-string "$UDP_TRACKER_HEX" -m comment --comment "vh:udp-tracker" -j DROP || return 1
+    # Opened from outside: DHT crawlers and the old peers of whoever had this address. Cut, but not counted.
+    $t -w -A $CHAIN -m conntrack --ctdir ORIGINAL -m addrtype --dst-type LOCAL -m comment --comment vhin \
+        -j $IN_CHAIN || return 1
+    $t -w -A $CHAIN -m conntrack --ctdir ORIGINAL --ctstate DNAT -m comment --comment vhin -j $IN_CHAIN || return 1
+    string_rules $IN_CHAIN vhin || return 1
+    string_rules $CHAIN vh || return 1
     hook_table "$t"
 }
 
@@ -125,6 +136,9 @@ intact_table() {
     want=$(signatures "$t" | grep -c '|')
     have=$($t -w -S $CHAIN 2>/dev/null | grep -c -- '--comment "\{0,1\}vh:')
     [ "$have" -eq $((want + 1)) ] || return 1
+    have=$($t -w -S $IN_CHAIN 2>/dev/null | grep -c -- '--comment "\{0,1\}vhin:')
+    [ "$have" -eq $((want + 1)) ] || return 1
+    [ "$($t -w -S $CHAIN 2>/dev/null | grep -c -- "-j $IN_CHAIN")" -eq 2 ] || return 1
     want=0
     [ "$(dpi_mode)" = enforce ] && want=1
     [ "$($t -w -S $CHAIN 2>/dev/null | grep -c -- vhdpi-drop)" -eq "$want" ] || return 1
@@ -363,7 +377,7 @@ BEGIN {
     while ((getline l < flows) > 0) {
         if (split(l, f, " ") < 6 || f[6] + 0 <= since + 0) continue
         # Blocked for the local port a torrent socket had: on a proxy that port soon belongs to another user.
-        if (f[7] == "udp_port") continue
+        if (f[7] == "udp_port" || f[7] == "inbound") continue
         id++
         key[f[1] " " f[4] " " f[5]] = key[f[1] " " f[4] " " f[5]] " " id
         key[f[1] " " f[2] " " f[3]] = key[f[1] " " f[2] " " f[3]] " " id

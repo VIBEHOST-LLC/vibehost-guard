@@ -244,14 +244,15 @@ static void write_stats(const char *path, const vh_engine *e, uint64_t lost) {
     const vh_stats *s = vh_engine_stats(e);
     fprintf(f, "\"mode\":\"%s\",\"packets\":%llu,\"flows\":%llu,\"strong\":%llu,\"weakConfirmed\":%llu,\"peer\":%llu,"
                "\"udpPort\":%llu,\"tainted\":%llu,\"weakAlone\":%llu,\"exempt\":%llu,\"overflow\":%llu,\"lost\":%llu,"
-               "\"marked\":%llu,\"markFailed\":%llu",
+               "\"marked\":%llu,\"markFailed\":%llu,\"inbound\":%llu",
             enforce ? "enforce" : "shadow",
             (unsigned long long) s->packets, (unsigned long long) s->flows,
             (unsigned long long) s->reasons[VH_STRONG], (unsigned long long) s->reasons[VH_WEAK_CONFIRMED],
             (unsigned long long) s->reasons[VH_PEER], (unsigned long long) s->reasons[VH_UDP_PORT],
             (unsigned long long) s->reasons[VH_TAINTED], (unsigned long long) s->weak_alone,
             (unsigned long long) s->exempt, (unsigned long long) s->overflow, (unsigned long long) lost,
-            (unsigned long long) marked, (unsigned long long) mark_failed);
+            (unsigned long long) marked, (unsigned long long) mark_failed,
+            (unsigned long long) s->reasons[VH_INBOUND]);
     write_ports(f, "strongPorts", s->strong_ports);
     write_ports(f, "weakPorts", s->weak_ports);
     static vh_scanner active[MAX_SCANNERS];

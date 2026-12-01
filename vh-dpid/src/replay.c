@@ -70,12 +70,12 @@ int main(int argc, char **argv) {
         vh_engine_packet(e, p + off, h->caplen - (size_t) off, hook, now);
     }
     const vh_stats *s = vh_engine_stats(e);
-    printf("summary packets=%llu flows=%llu strong=%llu weak_confirmed=%llu peer=%llu udp_port=%llu tainted=%llu weak_alone=%llu exempt=%llu\n",
+    printf("summary packets=%llu flows=%llu strong=%llu weak_confirmed=%llu peer=%llu udp_port=%llu tainted=%llu weak_alone=%llu exempt=%llu inbound=%llu\n",
            (unsigned long long) s->packets, (unsigned long long) s->flows,
            (unsigned long long) s->reasons[VH_STRONG], (unsigned long long) s->reasons[VH_WEAK_CONFIRMED],
            (unsigned long long) s->reasons[VH_PEER], (unsigned long long) s->reasons[VH_UDP_PORT],
            (unsigned long long) s->reasons[VH_TAINTED], (unsigned long long) s->weak_alone,
-           (unsigned long long) s->exempt);
+           (unsigned long long) s->exempt, (unsigned long long) s->reasons[VH_INBOUND]);
     vh_engine_free(e);
     pcap_close(pc);
     return 0;

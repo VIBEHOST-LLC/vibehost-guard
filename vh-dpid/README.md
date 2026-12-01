@@ -18,6 +18,11 @@ What is remembered never blocks a connection to a service port (below 1024: DNS,
 sends every user's UDP from the server's own address, and the kernel soon hands a torrent user's local port to
 somebody else's socket; so a local UDP port is held only while it keeps making strong hits, a minute after the last.
 
+A connection the far side opened (to the server, or forwarded to a private address behind it) is cut on a strong
+hit, but counted apart as `inbound` and remembered nowhere: DHT crawlers, and the old peers of whoever had the
+address before, ping port 6881 of every server, and a torrent client here always talks first. `guard.sh` cuts
+the same packets in `VH_GUARD_IN`, whose `vhin:` counters are not reported, and names no VPN user for them.
+
 TLS, QUIC and DNS are never judged.
 
 ## Scans

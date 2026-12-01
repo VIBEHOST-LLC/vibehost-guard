@@ -182,20 +182,23 @@ case "$(vpn_report)" in *"\"cut\":\"$(hex carol):0;$(hex erin):0\""*) ok "the re
 # torrent connection still names him.
 sleep 1
 now=$(date +%s)
-printf 'udp 203.0.113.1 40010 192.0.2.53 53 %s udp_port\nudp 203.0.113.1 40011 203.0.113.20 7500 %s strong\nudp 203.0.113.1 40012 203.0.113.30 6881 %s strong\n' \
-    "$now" "$now" "$now" > "$W/run/flows3"
+printf 'udp 203.0.113.1 40010 192.0.2.53 53 %s udp_port\nudp 203.0.113.1 40011 203.0.113.20 7500 %s strong\nudp 203.0.113.1 40012 203.0.113.30 6881 %s strong\nudp 192.0.2.77 18020 203.0.113.1 6881 %s inbound\n' \
+    "$now" "$now" "$now" "$now" > "$W/run/flows3"
 DPI_FLOWS="$W/run/flows3"
 cat >> "$W/xlog/access.log" <<EOF
 2026/11/19 10:02:00 from 198.51.100.90:5100 accepted udp:192.0.2.53:53 [inbound-443 >> direct] email: frank
 2026/11/19 10:02:01 from 198.51.100.91:5101 accepted udp:203.0.113.20:7500 [inbound-443 >> direct] email: gina
 2026/11/19 10:02:02 from 198.51.100.92:5102 accepted udp:203.0.113.20:7500 [inbound-443 >> direct] email: hank
 2026/11/19 10:02:03 from 198.51.100.93:5103 accepted udp:203.0.113.30:6881 [inbound-443 >> direct] email: ivan
+2026/11/19 10:02:04 from 198.51.100.94:5104 accepted udp:192.0.2.77:18020 [inbound-443 >> direct] email: judy
 EOF
 vpn_run
 grep -q "^$(hex frank) " "$VPN_USERS" && bad "a port inherited from a torrent socket names nobody" \
     || ok "a port inherited from a torrent socket names nobody"
 grep -q "^$(hex gina) \|^$(hex hank) " "$VPN_USERS" && bad "a destination two users reached names neither" \
     || ok "a destination two users reached names neither"
+grep -q "^$(hex judy) " "$VPN_USERS" && bad "a ping a crawler sent us names nobody" \
+    || ok "a ping a crawler sent us names nobody"
 grep -q "^$(hex ivan) xray .* 1 " "$VPN_USERS" && ok "a torrent connection only one user made still names him" \
     || bad "a torrent connection only one user made still names him: $(cat "$VPN_USERS")"
 

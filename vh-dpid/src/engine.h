@@ -26,6 +26,7 @@ typedef enum {
     VH_PEER,            /* new connection to a peer a strong hit named */
     VH_UDP_PORT,        /* new UDP connection on a local port a strong hit named */
     VH_TAINTED,         /* unrecognised connection from a VPN user who just had a strong hit */
+    VH_INBOUND,         /* the protocol's own bytes on a connection the far side opened: cut, not ours */
     VH_REASONS
 } vh_reason;
 

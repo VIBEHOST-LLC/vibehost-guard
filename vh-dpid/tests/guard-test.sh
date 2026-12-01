@@ -99,6 +99,28 @@ iptables -F VH_GUARD
 tick
 has vh:bt-handshake && ok "flushed: rules restored" || bad "flushed: not restored"
 
+echo "--- DHT from outside: cut, never counted against the server"
+cat > /tmp/dht.py <<'EOF'
+import socket, sys
+for i in range(int(sys.argv[2])):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try: s.sendto(b"d1:ad2:id20:abcdefghij0123456789e1:q4:ping1:t2:aa1:y1:qe", (sys.argv[1], 6881))
+    except OSError: pass  # our own, dropped on the way out
+    s.close()
+EOF
+ip netns add far && ip link add vo0 type veth peer name vo1 && ip link set vo1 netns far \
+    && ip addr add 198.51.100.1/24 dev vo0 && ip link set vo0 up \
+    && ip netns exec far ip addr add 198.51.100.2/24 dev vo1 && ip netns exec far ip link set vo1 up \
+    || bad "far: no namespace"
+dht() { iptables -nvxL "$1" | awk -v c="$2:dht-query" '{ for (i = 1; i <= NF; i++) if ($i == c) s += $1 } END { print s + 0 }'; }
+counted=$(dht VH_GUARD vh)
+ip netns exec far python3 /tmp/dht.py 198.51.100.1 5
+[ "$(dht VH_GUARD_IN vhin)" -ge 5 ] && ok "inbound: DHT pings cut" || bad "inbound: not cut ($(dht VH_GUARD_IN vhin))"
+[ "$(dht VH_GUARD vh)" -eq "$counted" ] && ok "inbound: not counted" || bad "inbound: counted"
+python3 /tmp/dht.py 198.51.100.2 3
+[ "$(dht VH_GUARD vh)" -ge $((counted + 3)) ] && ok "outbound: our own DHT is counted" || bad "outbound: not counted"
+ip netns del far 2>/dev/null
+
 echo "--- scans: caught in detect, cut in block, never on a vital port"
 cat > /tmp/scan.py <<'EOF'
 import socket, sys, time

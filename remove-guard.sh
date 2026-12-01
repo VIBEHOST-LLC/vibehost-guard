@@ -18,6 +18,8 @@ for t in iptables ip6tables; do
     done
     $t -w -F VH_GUARD >/dev/null 2>&1
     $t -w -X VH_GUARD >/dev/null 2>&1
+    $t -w -F VH_GUARD_IN >/dev/null 2>&1
+    $t -w -X VH_GUARD_IN >/dev/null 2>&1
 done
 
 rm -rf /usr/local/lib/vibehost-guard /etc/vibehost-guard
