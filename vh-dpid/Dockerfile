@@ -18,6 +18,8 @@ ENV NDPI_FLAGS="-I/nDPI/src/include -I/nDPI/src/lib/third_party/include"
 RUN gcc -O2 -Wall -Wextra -Werror $NDPI_FLAGS -c engine.c -o engine.o \
     && gcc -O2 -Wall -Wextra -Werror -c scan.c -o scan.o \
     && gcc -O2 -Wall -Wextra -Werror scan.o scan_test.c -o scan-test && ./scan-test \
+    && gcc -O2 -Wall -Wextra -Werror engine.o scan.o engine_test.c -o engine-test /nDPI/src/lib/libndpi.a -lm -lpthread \
+    && ./engine-test \
     && gcc -O2 -Wall -Wextra -Werror -c live.c -o live.o \
     && gcc -O2 -Wall -Wextra -Werror -c replay.c -o replay.o \
     && gcc -static -s engine.o scan.o live.o -o vh-dpid /nDPI/src/lib/libndpi.a -lmnl -lm -lpthread \

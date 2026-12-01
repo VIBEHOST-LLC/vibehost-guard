@@ -177,4 +177,26 @@ iptables -S VH_GUARD_SCAN | grep -q 198.51.100.80 && bad "an address not connect
 case "$(vpn_report)" in *"\"cut\":\"$(hex carol):0;$(hex erin):0\""*) ok "the report says nothing was dropped for them" ;;
     *) bad "the report says nothing was dropped for them: $(vpn_report)" ;; esac
 
+# A proxy sends every user's UDP from the server's own address: a connection blocked only for the local
+# port a torrent socket had names nobody, and neither does a destination two users reached. ivan's own
+# torrent connection still names him.
+sleep 1
+now=$(date +%s)
+printf 'udp 203.0.113.1 40010 192.0.2.53 53 %s udp_port\nudp 203.0.113.1 40011 203.0.113.20 7500 %s strong\nudp 203.0.113.1 40012 203.0.113.30 6881 %s strong\n' \
+    "$now" "$now" "$now" > "$W/run/flows3"
+DPI_FLOWS="$W/run/flows3"
+cat >> "$W/xlog/access.log" <<EOF
+2026/11/19 10:02:00 from 198.51.100.90:5100 accepted udp:192.0.2.53:53 [inbound-443 >> direct] email: frank
+2026/11/19 10:02:01 from 198.51.100.91:5101 accepted udp:203.0.113.20:7500 [inbound-443 >> direct] email: gina
+2026/11/19 10:02:02 from 198.51.100.92:5102 accepted udp:203.0.113.20:7500 [inbound-443 >> direct] email: hank
+2026/11/19 10:02:03 from 198.51.100.93:5103 accepted udp:203.0.113.30:6881 [inbound-443 >> direct] email: ivan
+EOF
+vpn_run
+grep -q "^$(hex frank) " "$VPN_USERS" && bad "a port inherited from a torrent socket names nobody" \
+    || ok "a port inherited from a torrent socket names nobody"
+grep -q "^$(hex gina) \|^$(hex hank) " "$VPN_USERS" && bad "a destination two users reached names neither" \
+    || ok "a destination two users reached names neither"
+grep -q "^$(hex ivan) xray .* 1 " "$VPN_USERS" && ok "a torrent connection only one user made still names him" \
+    || bad "a torrent connection only one user made still names him: $(cat "$VPN_USERS")"
+
 exit $fail
